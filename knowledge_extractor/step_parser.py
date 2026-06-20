@@ -1,7 +1,7 @@
 """Parse pytest test files into IR. Approach A — deterministic, pure AST."""
 import ast
 
-from .ir_schema import Parametrize, ParametrizeCase
+from .ir_schema import Parametrize, ParametrizeCase, Operation, Assertion, Step
 from .fold import fold as _fold
 
 _SECTIONS = ("测试步骤", "样本点", "预期结果")
@@ -97,3 +97,53 @@ def _dotted(node):
         base = _dotted(node.value)
         return f"{base}.{node.attr}" if base else node.attr
     return ""
+
+
+def _is_step_with(stmt):
+    """True if stmt is `with <something>.step(...)` (matches pytest.step, allure.step, etc.)."""
+    if not (isinstance(stmt, ast.With) and len(stmt.items) == 1):
+        return False
+    ctx = stmt.items[0].context_expr
+    if not isinstance(ctx, ast.Call):
+        return False
+    name = _dotted(ctx.func)
+    return name.endswith(".step") or name == "step"
+
+
+def parse_steps(func_node, source):
+    """Return step records [{step: Step, assigns_ast: [...], asserts_ast: [...]}].
+    Per-case folding is filled later by fold_steps."""
+    records = []
+    idx = 0
+    for stmt in func_node.body:
+        if not _is_step_with(stmt):
+            continue
+        idx += 1
+        call = stmt.items[0].context_expr
+        text = call.args[0].value if call.args and isinstance(call.args[0], ast.Constant) else ""
+        ops, asserts = [], []
+        assigns_ast, asserts_ast = [], []
+        for inner in stmt.body:
+            if isinstance(inner, ast.Assign) and isinstance(inner.targets[0], ast.Name):
+                ops.append(Operation(
+                    code=ast.unparse(inner), line=inner.lineno,
+                    call=_dotted(inner.value.func) if isinstance(inner.value, ast.Call) else None,
+                    assigns=inner.targets[0].id,
+                ))
+                assigns_ast.append(inner)
+            elif isinstance(inner, ast.Expr) and isinstance(inner.value, ast.Call):
+                ops.append(Operation(code=ast.unparse(inner), line=inner.lineno,
+                                     call=_dotted(inner.value.func)))
+            elif isinstance(inner, ast.Assert):
+                msg = None
+                if inner.msg is not None:
+                    msg = inner.msg.value if isinstance(inner.msg, ast.Constant) else ast.unparse(inner.msg)
+                asserts.append(Assertion(code=ast.unparse(inner), expr=ast.unparse(inner.test),
+                                          line=inner.lineno, msg=msg))
+                asserts_ast.append(inner)
+        records.append({
+            "step": Step(index=idx, text=text, anchor=f"{source}:{stmt.lineno}",
+                         operations=ops, asserts=asserts),
+            "assigns_ast": assigns_ast, "asserts_ast": asserts_ast,
+        })
+    return records
