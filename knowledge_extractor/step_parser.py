@@ -1,7 +1,8 @@
 """Parse pytest test files into IR. Approach A — deterministic, pure AST."""
 import ast
+from pathlib import Path
 
-from .ir_schema import Parametrize, ParametrizeCase, Operation, Assertion, Step
+from .ir_schema import Parametrize, ParametrizeCase, Operation, Assertion, Step, TestFileIR, TestFunction
 from .fold import fold as _fold, collect_unresolved as _unresolved
 
 _SECTIONS = ("测试步骤", "样本点", "预期结果")
@@ -164,3 +165,43 @@ def fold_steps(step_records, cases):
                 unresolved = _unresolved(asrt.test, env) if folded is None else []
                 rec["step"].asserts[i].per_case.append(
                     {"id": case["id"], "folded": folded, "unresolved": unresolved})
+
+
+def parse_file(path):
+    """Parse a pytest test file into a TestFileIR (single source of truth)."""
+    p = Path(path)
+    src = p.read_text(encoding="utf-8")
+    tree = ast.parse(src, filename=str(p))
+    source = str(p)
+    sections = parse_module_docstring(ast.get_docstring(tree) or "")
+    tests = []
+    for top in tree.body:
+        if isinstance(top, ast.ClassDef):
+            for m in top.body:
+                if isinstance(m, ast.FunctionDef) and m.name.startswith("test"):
+                    tests.append(_parse_test_function(m, source, top.name))
+        elif isinstance(top, ast.FunctionDef) and top.name.startswith("test"):
+            tests.append(_parse_test_function(top, source, None))
+    return TestFileIR(source=source, module_docstring=sections, tests=tests)
+
+
+def _parse_test_function(func_node, source, class_name):
+    param = parse_parametrize(func_node)
+    records = parse_steps(func_node, source)
+    if param and param.cases:
+        exp_name = next((n for n in _EXPECTED_NAMES if n in (param.params or [])), None)
+        cases = []
+        for c in param.cases:
+            env = dict(c.inputs)
+            if exp_name is not None:
+                env[exp_name] = c.expected
+            cases.append({"id": c.id, "inputs": c.inputs, "expected": c.expected, "_env": env})
+        fold_steps(records, cases)
+    for rec in records:
+        rec["step"].samples = {"source": "parametrize", "count": len(param.cases) if param else 0}
+    return TestFunction(
+        name=func_node.name,
+        class_name=class_name,
+        parametrize=param,
+        steps=[rec["step"] for rec in records],
+    )
