@@ -14,11 +14,6 @@ _CMP_OPS = {
 }
 
 
-def _slice(node: ast.Subscript):
-    s = node.slice
-    return s.value if isinstance(s, ast.Index) else s  # py3.8 compat
-
-
 def fold(node, env):
     """Evaluate an AST expression against env (dict of name->value).
     Returns the value, or None if it cannot be safely folded."""
@@ -42,7 +37,7 @@ def fold(node, env):
         return dict(zip(ks, vs))
     if isinstance(node, ast.Subscript):
         container = fold(node.value, env)
-        key = fold(_slice(node), env)
+        key = fold(node.slice, env)
         if container is None or key is None:
             return None
         try:
@@ -73,10 +68,17 @@ def fold(node, env):
             left = right
         return True
     if isinstance(node, ast.BoolOp):
-        results = [fold(v, env) for v in node.values]
-        if any(r is None for r in results):
-            return None
-        return all(results) if isinstance(node.op, ast.And) else any(results)
+        is_and = isinstance(node.op, ast.And)
+        for v in node.values:
+            r = fold(v, env)
+            if r is None:
+                return None
+            truthy = bool(r)
+            if is_and and not truthy:
+                return False
+            if (not is_and) and truthy:
+                return True
+        return is_and
     return None  # Call, Attribute, comprehensions, etc.
 
 
@@ -84,6 +86,6 @@ def collect_unresolved(node, env):
     """Names referenced in `node` that are not (usefully) bound in env."""
     names = set()
     for n in ast.walk(node):
-        if isinstance(n, ast.Name) and env.get(n.id) is None:
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and env.get(n.id) is None:
             names.add(n.id)
     return sorted(names)

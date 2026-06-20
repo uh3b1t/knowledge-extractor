@@ -35,3 +35,12 @@ def test_unresolved_names():
     assert collect_unresolved(expr("total > 0"), {}) == ["total"]
     assert collect_unresolved(expr("final == expected"), {"expected": 220.0}) == ["final"]
     assert collect_unresolved(expr("is_member == False"), {"is_member": False}) == []
+
+
+def test_boolop_short_circuit():
+    assert fold(expr("False and 1"), {}) is False      # and short-circuits on falsy
+    assert fold(expr("0 and 1"), {}) is False
+    assert fold(expr("True or 0"), {}) is True         # or short-circuits on truthy
+    assert fold(expr("1 or 0"), {}) is True
+    assert fold(expr("1 and 1"), {}) is True           # all truthy and -> True
+    assert fold(expr("0 or 0"), {}) is False           # all falsy or -> False
