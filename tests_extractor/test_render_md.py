@@ -11,3 +11,12 @@ def test_render_contains_key_sections():
     assert "calculate_total" in md
     assert "待推导" in md  # total is unresolved
     assert "220.0" in md or "220" in md  # expected literal surfaces somewhere
+
+
+def test_render_polish():
+    ir = parse_file("tests/test_cart_discount.py")
+    md = render(ir)
+    assert "- -" not in md                          # no double bullets
+    assert "[步骤1] 计算购物车原始总价" in md          # no redundant 步骤1: label
+    assert "总价应大于 0, 实际: {total}" in md         # f-string msg cleaned
+    assert "tests/test_cart_discount.py:50" in md     # forward-slash anchor

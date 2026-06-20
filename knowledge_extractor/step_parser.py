@@ -172,7 +172,7 @@ def parse_file(path):
     p = Path(path)
     src = p.read_text(encoding="utf-8")
     tree = ast.parse(src, filename=str(p))
-    source = str(p)
+    source = str(p).replace("\\", "/")
     sections = parse_module_docstring(ast.get_docstring(tree) or "")
     tests = []
     for top in tree.body:

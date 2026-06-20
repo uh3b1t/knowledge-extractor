@@ -1,5 +1,19 @@
 """Deterministic IR -> spec.md renderer (per-step shape)."""
+import re
 from pathlib import Path
+
+_STEP_PREFIX = re.compile(r"^步骤\s*\d+\s*[:：]?\s*")
+
+
+def _clean_msg(msg):
+    """Strip f-string / string quoting from an assert message for display."""
+    if not msg:
+        return msg
+    m = msg.strip()
+    for pref in ("f'", 'f"', "'", '"'):
+        if m.startswith(pref) and m.endswith(pref[-1]) and len(m) >= len(pref) + 1:
+            return m[len(pref):-1]
+    return m
 
 
 def render(ir) -> str:
@@ -8,7 +22,9 @@ def render(ir) -> str:
         items = ir.module_docstring.get(sec, [])
         if items:
             out.append(f"## {sec}")
-            out += [f"- {x}" for x in items]
+            for x in items:
+                x = x.strip()
+                out.append(x if x[:1] in ("-", "*") else f"- {x}")
             out.append("")
     for t in ir.tests:
         out.append(f"## 测试: {t.name}" + (f" （{t.class_name}）" if t.class_name else ""))
@@ -17,13 +33,14 @@ def render(ir) -> str:
             out.append(f"- 样本: {len(t.parametrize.cases)} 组 — 期望值 {[c.expected for c in t.parametrize.cases]}")
         out.append("")
         for s in t.steps:
-            out.append(f"### [步骤{s.index}] {s.text}")
+            title = _STEP_PREFIX.sub("", s.text.strip()) or s.text
+            out.append(f"### [步骤{s.index}] {title}")
             out.append(f"`{s.anchor}`")
             for op in s.operations:
                 tag = f"（调用 `{op.call}`，赋值给 `{op.assigns}`）" if op.call else ""
                 out.append(f"- 操作: `{op.code}` {tag}".rstrip())
             for a in s.asserts:
-                out.append(f"- 断言: `{a.expr}`" + (f" — {a.msg}" if a.msg else ""))
+                out.append(f"- 断言: `{a.expr}`" + (f" — {_clean_msg(a.msg)}" if a.msg else ""))
                 for pc in a.per_case:
                     if pc["folded"] is None:
                         names = ", ".join(pc["unresolved"]) or "未知"
