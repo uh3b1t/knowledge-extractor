@@ -1,5 +1,6 @@
 """CLI: parse pytest test files into spec.json + spec.md."""
 import argparse
+import sys
 from pathlib import Path
 from .step_parser import parse_file
 from .render_md import render
@@ -19,7 +20,11 @@ def main(argv=None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     for f in files:
-        ir = parse_file(str(f))
+        try:
+            ir = parse_file(str(f))
+        except (SyntaxError, OSError, ValueError) as e:
+            print(f"[skip] {f}: {type(e).__name__}: {e}", file=sys.stderr)
+            continue
         (out_dir / f"{f.stem}.spec.json").write_text(ir.to_json(), encoding="utf-8")
         (out_dir / f"{f.stem}.spec.md").write_text(render(ir), encoding="utf-8")
         if args.nl:

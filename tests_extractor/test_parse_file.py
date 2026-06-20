@@ -31,3 +31,32 @@ def test_real_sample():
     s3 = t.steps[2]
     assert s3.asserts[0].expr == "final == expected"
     assert all(pc["unresolved"] == ["final"] for pc in s3.asserts[0].per_case)
+
+
+def test_multiple_functions_and_classes(tmp_path):
+    src = '''
+import pytest
+
+class TestA:
+    def test_one(self):
+        with pytest.step("a1"):
+            assert 1 == 1
+
+class TestB:
+    def test_two(self):
+        with pytest.step("b1"):
+            assert 2 == 2
+
+def test_three():
+    with pytest.step("c1"):
+        assert 3 == 3
+'''
+    f = tmp_path / "multi.py"
+    f.write_text(src, encoding="utf-8")
+    ir = parse_file(str(f))
+    names = sorted(t.name for t in ir.tests)
+    assert names == ["test_one", "test_three", "test_two"]
+    classes = {t.name: t.class_name for t in ir.tests}
+    assert classes["test_one"] == "TestA"
+    assert classes["test_two"] == "TestB"
+    assert classes["test_three"] is None
