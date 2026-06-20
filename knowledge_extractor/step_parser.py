@@ -2,7 +2,7 @@
 import ast
 
 from .ir_schema import Parametrize, ParametrizeCase, Operation, Assertion, Step
-from .fold import fold as _fold
+from .fold import fold as _fold, collect_unresolved as _unresolved
 
 _SECTIONS = ("测试步骤", "样本点", "预期结果")
 
@@ -147,3 +147,20 @@ def parse_steps(func_node, source):
             "assigns_ast": assigns_ast, "asserts_ast": asserts_ast,
         })
     return records
+
+
+def fold_steps(step_records, cases):
+    """For each case, thread env through steps and fold each assert's test expr.
+    `cases`: list of dicts with keys id, inputs, expected, (optional) _env.
+    Mutates each step's asserts[i].per_case, appending one entry per case in case order."""
+    for case in cases:
+        env = dict(case.get("_env") or case["inputs"])
+        for rec in step_records:
+            for assign in rec["assigns_ast"]:
+                name = assign.targets[0].id
+                env[name] = _fold(assign.value, env)  # None => unresolved
+            for i, asrt in enumerate(rec["asserts_ast"]):
+                folded = _fold(asrt.test, env)
+                unresolved = _unresolved(asrt.test, env) if folded is None else []
+                rec["step"].asserts[i].per_case.append(
+                    {"id": case["id"], "folded": folded, "unresolved": unresolved})
