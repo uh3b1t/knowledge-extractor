@@ -1,0 +1,11 @@
+[project]
+name = "knowledge-extractor"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+knowledge-extractor = "knowledge_extractor.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "tests_extractor"]
