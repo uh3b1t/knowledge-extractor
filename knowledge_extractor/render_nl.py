@@ -5,33 +5,15 @@ must already exist in the step's IR facts, or the output is rejected (nl stays N
 falling back to the code-level field). The LLM can rephrase; it can never invent names."""
 import hashlib
 import json
-import re
 from dataclasses import asdict
 from pathlib import Path
 
-_TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-
-
-def identifier_set(step) -> set:
-    """All identifiers the LLM is allowed to reference for this step."""
-    ids = set()
-    for op in step.operations:
-        if op.call:
-            ids.add(op.call)
-        if op.assigns:
-            ids.add(op.assigns)
-        ids.update(_TOKEN.findall(op.code))
-    for a in step.asserts:
-        ids.update(_TOKEN.findall(a.expr))
-        if a.msg:
-            ids.update(_TOKEN.findall(a.msg))
-    ids.discard("assert")
-    return ids
+from .grounding import identifier_set, tokens
 
 
 def is_grounded(text: str, allowed: set) -> bool:
     """True iff every latin identifier token in `text` exists in `allowed`."""
-    for tok in _TOKEN.findall(text):
+    for tok in tokens(text):
         if tok not in allowed:
             return False
     return True

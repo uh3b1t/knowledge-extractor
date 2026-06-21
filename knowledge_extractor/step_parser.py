@@ -4,6 +4,7 @@ from pathlib import Path
 
 from .ir_schema import Parametrize, ParametrizeCase, Operation, Assertion, Step, TestFileIR, TestFunction
 from .fold import fold as _fold, collect_unresolved as _unresolved
+from .grounding import text_drift
 
 _SECTIONS = ("测试步骤", "样本点", "预期结果")
 
@@ -142,9 +143,11 @@ def parse_steps(func_node, source):
                 asserts.append(Assertion(code=ast.unparse(inner), expr=ast.unparse(inner.test),
                                           line=inner.lineno, msg=msg))
                 asserts_ast.append(inner)
+        step = Step(index=idx, text=text, anchor=f"{source}:{stmt.lineno}",
+                    operations=ops, asserts=asserts)
+        step.drift = text_drift(step)
         records.append({
-            "step": Step(index=idx, text=text, anchor=f"{source}:{stmt.lineno}",
-                         operations=ops, asserts=asserts),
+            "step": step,
             "assigns_ast": assigns_ast, "asserts_ast": asserts_ast,
         })
     return records

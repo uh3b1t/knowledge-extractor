@@ -28,6 +28,7 @@ class Step:
     operations: list[Operation] = field(default_factory=list)
     asserts: list[Assertion] = field(default_factory=list)
     samples: dict = field(default_factory=dict)
+    drift: list = field(default_factory=list)  # suspect identifiers in text not in code
     nl: dict | None = None
 
 

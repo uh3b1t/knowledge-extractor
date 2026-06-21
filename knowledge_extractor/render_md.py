@@ -36,6 +36,8 @@ def render(ir) -> str:
             title = _STEP_PREFIX.sub("", s.text.strip()) or s.text
             out.append(f"### [步骤{s.index}] {title}")
             out.append(f"`{s.anchor}`")
+            if s.drift:
+                out.append(f"> ⚠️ 描述存疑：文字提到但代码里没有的标识符：{', '.join(s.drift)}")
             for op in s.operations:
                 tag = f"（调用 `{op.call}`，赋值给 `{op.assigns}`）" if op.call else ""
                 out.append(f"- 操作: `{op.code}` {tag}".rstrip())
